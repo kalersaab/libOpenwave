@@ -1,47 +1,29 @@
-//! Minimal EBML primitives used by the Matroska demuxer.
-//!
-//! Only the subset required to traverse a Matroska document is implemented:
-//! element IDs, variable-size integers, and the common scalar payload types.
-
 use std::io::{Read, Seek, SeekFrom};
 
 use super::{MkvError, MkvResult};
-
-/// Header describing a single EBML element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ElementHeader {
-    /// Element ID (the marker bits are preserved, as in RFC 8794).
     pub id: u32,
-    /// Size of the element payload, or `None` for an unknown-size element.
     pub data_size: Option<u64>,
-    /// Absolute position of the first byte of the element header.
     pub pos: u64,
-    /// Total size of the element header in bytes (1-12).
     pub header_size: u8,
 }
 
 impl ElementHeader {
-    /// Absolute position of the first payload byte.
     pub fn data_pos(&self) -> u64 {
         self.pos.saturating_add(u64::from(self.header_size))
     }
 
-    /// Absolute position one byte past the end of the element, if known.
     pub fn end(&self) -> Option<u64> {
         self.data_size
             .map(|size| self.data_pos().saturating_add(size))
     }
 
-    /// Returns `true` when the element has an unknown payload size.
     pub fn is_unknown_size(&self) -> bool {
         self.data_size.is_none()
     }
 }
 
-/// Read an EBML element ID.
-///
-/// IDs are variable-size integers whose marker bit is *not* stripped. Matroska
-/// restricts IDs to at most four bytes.
 pub fn read_element_id<R: Read>(reader: &mut R) -> MkvResult<(u32, u8)> {
     let first = read_byte(reader)?;
     if first == 0 {
@@ -61,9 +43,6 @@ pub fn read_element_id<R: Read>(reader: &mut R) -> MkvResult<(u32, u8)> {
     Ok((id, len))
 }
 
-/// Read a variable-size unsigned integer and return its value and byte length.
-///
-/// The VINT marker bit is cleared from the returned value.
 pub fn read_vint<R: Read>(reader: &mut R) -> MkvResult<(u64, u8)> {
     let first = read_byte(reader)?;
     if first == 0 {
@@ -88,19 +67,16 @@ pub fn read_vint<R: Read>(reader: &mut R) -> MkvResult<(u64, u8)> {
     Ok((value, len))
 }
 
-/// Read an unsigned variable-size integer.
 pub fn read_unsigned_vint<R: Read>(reader: &mut R) -> MkvResult<u64> {
     Ok(read_vint(reader)?.0)
 }
 
-/// Read a signed variable-size integer.
 pub fn read_signed_vint<R: Read>(reader: &mut R) -> MkvResult<i64> {
     let (value, len) = read_vint(reader)?;
     let half_range = (1i64 << (u32::from(len) * 7 - 1)) - 1;
     Ok(value as i64 - half_range)
 }
 
-/// Read an element header from the current reader position.
 pub fn read_header<R: Read + Seek>(reader: &mut R) -> MkvResult<ElementHeader> {
     let pos = reader.stream_position()?;
     let (id, id_len) = read_element_id(reader)?;
@@ -116,7 +92,6 @@ pub fn read_header<R: Read + Seek>(reader: &mut R) -> MkvResult<ElementHeader> {
 
 fn read_data_size<R: Read>(reader: &mut R) -> MkvResult<(Option<u64>, u8)> {
     let (value, len) = read_vint(reader)?;
-    // A VINT_DATA value with all data bits set means "unknown size".
     let all_ones = (1u64 << (u32::from(len) * 7)) - 1;
 
     if value == all_ones {
@@ -126,7 +101,6 @@ fn read_data_size<R: Read>(reader: &mut R) -> MkvResult<(Option<u64>, u8)> {
     }
 }
 
-/// Read an unsigned integer payload of `size` bytes.
 pub fn read_uint<R: Read>(reader: &mut R, size: u64) -> MkvResult<u64> {
     if size > 8 {
         return Err(MkvError::InvalidEbml(
