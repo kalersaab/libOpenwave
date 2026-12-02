@@ -1,30 +1,13 @@
-//! Sample-table calculations.
-//!
-//! This module implements the timing and byte-offset rules from ISO/IEC
-//! 14496-12 for `stts`, `ctts`, `stsc`, `stsz`, `stco`/`co64`, and `stss`.
-//!
-//! * Decode timestamps are cumulative `stts` deltas.
-//! * Presentation timestamps are decode timestamps plus `ctts` composition
-//!   offsets (`PTS = DTS + composition_offset`).
-//! * Sample byte offsets come from mapping samples to chunks with `stsc`, then
-//!   walking the chunks with `stco`/`co64` and accumulating `stsz` sizes.
-
 use super::types::SampleTableBox;
 use super::{Mp4Error, Mp4Result};
 
-/// Timing information for a single sample, in track timescale units.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SampleTiming {
-    /// Decode timestamp (DTS).
     pub dts: u64,
-    /// Presentation timestamp (PTS), which may be negative for `ctts` v1.
     pub pts: i64,
-    /// Duration of the sample.
     pub duration: u64,
 }
 
-/// Compute the decode timestamp, presentation timestamp, and duration of a
-/// sample from `stts` and `ctts`.
 pub fn sample_timing(table: &SampleTableBox, sample_index: usize) -> Mp4Result<SampleTiming> {
     let mut dts = 0u64;
     let mut first_sample = 0usize;
@@ -71,10 +54,6 @@ pub fn sample_timing(table: &SampleTableBox, sample_index: usize) -> Mp4Result<S
     Ok(SampleTiming { dts, pts, duration })
 }
 
-/// Return the composition offset that applies to `sample_index`.
-///
-/// `ctts` is allowed to omit trailing samples in some files; those samples use
-/// a composition offset of zero.
 fn composition_offset(table: &SampleTableBox, sample_index: usize) -> Mp4Result<i64> {
     let Some(entries) = table.composition_offsets.as_ref() else {
         return Ok(0);
@@ -101,8 +80,6 @@ fn composition_offset(table: &SampleTableBox, sample_index: usize) -> Mp4Result<
     Ok(0)
 }
 
-/// Compute the absolute file offset of a sample using `stsc`, `stco`/`co64`,
-/// and `stsz`.
 pub fn sample_offset(table: &SampleTableBox, sample_index: usize) -> Mp4Result<u64> {
     if sample_index >= table.sample_sizes.len() {
         return Err(Mp4Error::InvalidFormat("Sample index out of bounds"));
@@ -191,11 +168,6 @@ pub fn sample_offset(table: &SampleTableBox, sample_index: usize) -> Mp4Result<u
 
     Err(Mp4Error::InvalidFormat("Could not calculate sample offset"))
 }
-
-/// Return whether the sample is a sync sample.
-///
-/// When `stss` is absent every sample is a sync sample. When it is present its
-/// entries are one-based sample numbers.
 pub fn is_sync_sample(table: &SampleTableBox, sample_index: usize) -> bool {
     match table.sync_samples.as_ref() {
         None => true,
@@ -294,8 +266,6 @@ mod tests {
             &[1, 1, 1, 1],
         );
 
-        // Sample 0 uses the first entry's offset; samples 1 and 2 use zero;
-        // sample 3 is beyond the ctts table and therefore also uses zero.
         let pts: Vec<i64> = (0..4)
             .map(|i| sample_timing(&table, i).unwrap().pts)
             .collect();
@@ -323,10 +293,6 @@ mod tests {
 
     #[test]
     fn maps_samples_to_chunks_across_stsc_entries() {
-        // 3 chunks:
-        //   chunk 1: samples 0, 1
-        //   chunk 2: samples 2, 3
-        //   chunk 3: sample 4
         let table = table(
             &[(5, 10)],
             None,

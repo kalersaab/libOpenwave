@@ -59,9 +59,6 @@ pub fn skip_bytes<R: Read + Seek>(reader: &mut R, count: u64) -> Mp4Result<()> {
 pub fn parse_box_header<R: Read + Seek>(reader: &mut R) -> Mp4Result<BoxHeader> {
     parse_box_header_ex(reader, false)
 }
-/// Parse a box header where a 32-bit size of zero means "extends to end of file".
-///
-/// This is only valid for top-level boxes.
 pub fn parse_box_header_allow_eof<R: Read + Seek>(reader: &mut R) -> Mp4Result<BoxHeader> {
     parse_box_header_ex(reader, true)
 }

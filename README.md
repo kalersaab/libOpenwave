@@ -23,6 +23,16 @@ A from-scratch Rust media engine with H.264 video decoding, MP4 container suppor
   - Audio and video track support
   - Generic `Mp4Reader<R: Read + Seek>` API
 
+- **Matroska/WebM Demuxer**
+  - EBML parsing with unknown-size `Segment` and `Cluster` support
+  - Video, audio, and subtitle track metadata
+  - `SimpleBlock` and `BlockGroup` indexing
+  - Xiph, fixed-size, and EBML lacing
+  - Nanosecond timestamps, block durations, and codec delay
+  - H.264 `CodecPrivate` (AVCDecoderConfigurationRecord) parsing and
+    length-prefixed to Annex-B conversion
+  - Generic `MkvReader<R: Read + Seek>` API
+
 ### ✅ Audio
 - **AAC Infrastructure** (decoder stub)
   - AudioSpecificConfig parsing from MP4 esds
@@ -63,7 +73,6 @@ A from-scratch Rust media engine with H.264 video decoding, MP4 container suppor
 - Full AAC-LC audio decoding (IMDCT, Huffman)
 - H.264 Main/High profiles
 - Video display (SDL2/winit/pixels)
-- MKV container support
 - Opus audio codec
 - Hardware acceleration
 
@@ -117,6 +126,7 @@ cargo run --example test_seek -- openwave-test.wav
 
 ### Containers
 - `openwave::demux::mp4::Mp4Reader` - Parse MP4 files, extract samples
+- `openwave::demux::mkv::MkvReader` - Parse Matroska/WebM files, extract samples
 - `openwave::demux::wav::WavFile` - Parse WAV files
 - `openwave::demux::wav_stream::WavStreamReader` - Stream WAV with seeking
 

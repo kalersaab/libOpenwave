@@ -101,16 +101,9 @@ pub struct Mp4Track {
 #[derive(Debug, Clone)]
 pub struct Mp4Sample {
     pub data: Vec<u8>,
-    /// Legacy alias for [`Mp4Sample::dts`], kept for compatibility.
     pub timestamp: u64,
-    /// Decode timestamp (DTS) in track timescale units.
     pub dts: u64,
-    /// Presentation timestamp (PTS) in track timescale units.
-    ///
-    /// This is `dts + composition_offset` and may be negative for version 1
-    /// `ctts` boxes containing negative offsets.
     pub pts: i64,
-    /// Sample duration in track timescale units.
     pub duration: u64,
     pub is_keyframe: bool,
     pub track_id: u32,
@@ -146,11 +139,6 @@ pub struct TimeToSample {
     pub sample_count: u32,
     pub sample_delta: u32,
 }
-
-/// Composition time offset (`ctts`) entry.
-///
-/// The offset is stored as `i64` so that both version 0 (unsigned `u32`) and
-/// version 1 (signed `i32`) boxes can be represented without loss.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CompositionOffset {
     pub sample_count: u32,

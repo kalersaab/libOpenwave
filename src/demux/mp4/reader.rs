@@ -189,12 +189,6 @@ impl<R: Read + Seek> Mp4Reader<R> {
         })
     }
 
-    /// Iterate over every sample of every track, interleaved in decode
-    /// timestamp (DTS) order.
-    ///
-    /// Tracks use independent timescales, so ordering compares
-    /// `dts / timescale` exactly with cross multiplication. Ties are broken by
-    /// track ID to keep the output deterministic.
     pub fn packets(&mut self) -> Mp4PacketIter<'_, R> {
         let cursors = self
             .tracks
@@ -342,11 +336,6 @@ impl TrackCursor {
     }
 }
 
-/// Iterator returned by [`Mp4Reader::packets`].
-///
-/// Samples from all tracks are yielded in decode order (DTS), not sample-table
-/// order. Each item carries its own track ID so callers can route it to the
-/// appropriate decoder.
 pub struct Mp4PacketIter<'a, R: Read + Seek> {
     reader: &'a mut Mp4Reader<R>,
     cursors: Vec<TrackCursor>,
@@ -460,7 +449,6 @@ impl<R: Read + Seek> Mp4PacketIter<'_, R> {
     }
 }
 
-/// Compare two tracks by decode time in seconds, using exact integer math.
 fn cursor_is_before(a: &TrackCursor, b: &TrackCursor) -> bool {
     let a_timescale = u128::from(a.timescale.max(1));
     let b_timescale = u128::from(b.timescale.max(1));
@@ -865,8 +853,6 @@ mod tests {
         }
         let trun = make_box(b"trun", &trun_payload);
 
-        // A second run continues after the first and relies entirely on the
-        // `trex` default duration and size.
         let mut trun2_payload = Vec::new();
         trun2_payload.extend_from_slice(&0u32.to_be_bytes());
         trun2_payload.extend_from_slice(&2u32.to_be_bytes());
@@ -883,8 +869,6 @@ mod tests {
         moof_payload.extend(traf);
         let mut moof = make_box(b"moof", &moof_payload);
 
-        // `moof` (8) + `mfhd` (16) + `traf` header (8) + `tfhd` (16) +
-        // `trun` header (8) + version/flags and sample count (8).
         let data_offset_pos = 64;
         let data_offset = (moof.len() + 8) as i32;
         moof[data_offset_pos..data_offset_pos + 4].copy_from_slice(&data_offset.to_be_bytes());
@@ -961,12 +945,9 @@ mod tests {
         assert_eq!(
             summary,
             vec![
-                // Video track 1 uses timescale 1000; audio track 2 uses 48000.
-                // Both start at DTS 0, so track ID breaks the tie.
                 (1, 0, -20, 40, 1),
                 (2, 0, 0, 960, 4),
                 (2, 960, 960, 960, 5),
-                // Video DTS 40 / 1000 s ties audio DTS 1920 / 48000 s.
                 (1, 40, 20, 40, 2),
                 (2, 1920, 1920, 960, 6),
                 (1, 80, 60, 40, 3),
