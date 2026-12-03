@@ -10,6 +10,8 @@ impl BoxType {
     pub const MVHD: BoxType = BoxType(*b"mvhd");
     pub const TRAK: BoxType = BoxType(*b"trak");
     pub const TKHD: BoxType = BoxType(*b"tkhd");
+    pub const EDTS: BoxType = BoxType(*b"edts");
+    pub const ELST: BoxType = BoxType(*b"elst");
     pub const MDIA: BoxType = BoxType(*b"mdia");
     pub const MDHD: BoxType = BoxType(*b"mdhd");
     pub const HDLR: BoxType = BoxType(*b"hdlr");
@@ -85,6 +87,13 @@ pub enum TrackType {
     Unknown,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EditListEntry {
+    pub segment_duration: u64,
+    pub media_time: i64,
+    pub media_rate: i32,
+}
+
 #[derive(Debug, Clone)]
 pub struct Mp4Track {
     pub track_id: u32,
@@ -96,6 +105,7 @@ pub struct Mp4Track {
     pub height: Option<u32>,
     pub sample_rate: Option<u32>,
     pub channels: Option<u16>,
+    pub edit_list: Vec<EditListEntry>,
 }
 
 #[derive(Debug, Clone)]

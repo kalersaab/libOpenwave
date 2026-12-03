@@ -13,6 +13,8 @@ pub struct MoovBox {
     pub tracks: Vec<Mp4Track>,
     pub sample_tables: HashMap<u32, SampleTableBox>,
     pub trex_defaults: HashMap<u32, TrexDefaults>,
+    pub timescale: u32,
+    pub duration: u64,
 }
 
 impl MoovBox {
@@ -32,7 +34,9 @@ impl MoovBox {
 
             match header.box_type {
                 BoxType::MVHD => {
-                    let (_timescale, _duration) = parse_mvhd(reader, content_size)?;
+                    let (timescale, duration) = parse_mvhd(reader, content_size)?;
+                    moov.timescale = timescale;
+                    moov.duration = duration;
                 }
                 BoxType::TRAK => {
                     let (track, sample_table) = Self::parse_trak(reader, content_size)?;
@@ -125,6 +129,7 @@ impl MoovBox {
             height: None,
             sample_rate: None,
             channels: None,
+            edit_list: Vec::new(),
         };
 
         let mut sample_table = SampleTableBox::default();
@@ -143,6 +148,9 @@ impl MoovBox {
                     track.width = width;
                     track.height = height;
                 }
+                BoxType::EDTS => {
+                    Self::parse_edts(reader, content_size, &mut track)?;
+                }
                 BoxType::MDIA => {
                     Self::parse_mdia(reader, content_size, &mut track, &mut sample_table)?;
                 }
@@ -155,6 +163,34 @@ impl MoovBox {
         }
 
         Ok((track, sample_table))
+    }
+
+    fn parse_edts<R: Read + Seek>(
+        reader: &mut R,
+        size: u64,
+        track: &mut Mp4Track,
+    ) -> Mp4Result<()> {
+        let start_pos = reader.stream_position()?;
+        let end_pos = start_pos
+            .checked_add(size)
+            .ok_or(Mp4Error::InvalidFormat("edts box size overflow"))?;
+
+        while reader.stream_position()? < end_pos {
+            let atom_start = reader.stream_position()?;
+            let header = parse_box_header(reader)?;
+            let atom_end = bounded_atom_end(&header, atom_start, end_pos)?;
+            let content_size = header.content_size();
+
+            if header.box_type == BoxType::ELST {
+                track.edit_list = parse_elst(reader, content_size)?;
+            } else {
+                skip_bytes(reader, content_size)?;
+            }
+
+            finish_atom(reader, atom_end)?;
+        }
+
+        Ok(())
     }
 
     fn parse_mdia<R: Read + Seek>(

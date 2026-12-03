@@ -7,6 +7,7 @@ use std::fs::File;
 
 use crate::audio::mp3::Mp3Decoder;
 use crate::audio::resampler::LinearResampler;
+use crate::demux::aac_stream::AacStreamReader;
 use crate::demux::mp3::Mp3Reader;
 use crate::demux::wav_stream::WavStreamReader;
 use std::{
@@ -80,6 +81,41 @@ fn update_state_after_seek(state: &AtomicU8, target: u64, duration: u64) {
         state.store(ENDED, Ordering::Release);
     } else if state.load(Ordering::Acquire) == ENDED {
         state.store(PAUSED, Ordering::Release);
+    }
+}
+
+enum AudioSource {
+    Wav(WavStreamReader),
+    Aac(Box<AacStreamReader>),
+}
+
+impl AudioSource {
+    fn info(&self) -> (u32, usize) {
+        match self {
+            Self::Wav(reader) => (reader.info().sample_rate, reader.info().channels as usize),
+            Self::Aac(reader) => (reader.info().sample_rate, reader.info().channels as usize),
+        }
+    }
+
+    fn total_frames(&self) -> u64 {
+        match self {
+            Self::Wav(reader) => reader.total_frames(),
+            Self::Aac(reader) => reader.total_frames(),
+        }
+    }
+
+    fn seek_frame(&mut self, frame: u64) -> Result<(), Box<dyn Error>> {
+        match self {
+            Self::Wav(reader) => reader.seek_frame(frame),
+            Self::Aac(reader) => reader.seek_frame(frame),
+        }
+    }
+
+    fn read_frames(&mut self, max_frames: usize) -> Result<Vec<f32>, Box<dyn Error>> {
+        match self {
+            Self::Wav(reader) => reader.read_frames(max_frames),
+            Self::Aac(reader) => reader.read_frames(max_frames),
+        }
     }
 }
 
@@ -179,14 +215,15 @@ impl AudioEngine {
             return Self::open_mp3(path_ref);
         }
 
-        let reader = WavStreamReader::open(path_ref)?;
-        let source_info = *reader.info();
-
-        let source_rate = source_info.sample_rate;
-        let source_channels = source_info.channels as usize;
+        let reader = if matches!(extension.as_str(), "aac" | "m4a" | "m4b" | "m4p") {
+            AudioSource::Aac(Box::new(AacStreamReader::open(path_ref)?))
+        } else {
+            AudioSource::Wav(WavStreamReader::open(path_ref)?)
+        };
+        let (source_rate, source_channels) = reader.info();
         let source_frames = reader.total_frames();
         if source_frames == 0 {
-            return Err(io::Error::other("WAV file contains no PCM frames").into());
+            return Err(io::Error::other("Audio file contains no frames").into());
         }
         let host = cpal::default_host();
         let device = host

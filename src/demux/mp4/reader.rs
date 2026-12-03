@@ -14,6 +14,7 @@ pub struct Mp4Reader<R: Read + Seek> {
     file_type: Option<FileType>,
     mdat_offset: Option<u64>,
     mdat_size: Option<u64>,
+    timescale: u32,
 }
 
 impl<R: Read + Seek> Mp4Reader<R> {
@@ -23,6 +24,7 @@ impl<R: Read + Seek> Mp4Reader<R> {
         let mut file_type = None;
         let mut mdat_offset = None;
         let mut mdat_size = None;
+        let mut timescale = 0u32;
         let mut trex_defaults = HashMap::new();
         let mut fragment_positions = Vec::new();
 
@@ -76,6 +78,9 @@ impl<R: Read + Seek> Mp4Reader<R> {
                 }
                 BoxType::MOOV => {
                     let moov = MoovBox::parse(&mut reader, actual_content_size)?;
+                    if moov.timescale != 0 {
+                        timescale = moov.timescale;
+                    }
                     tracks.extend(moov.tracks);
                     sample_tables.extend(moov.sample_tables);
                     trex_defaults.extend(moov.trex_defaults);
@@ -117,7 +122,12 @@ impl<R: Read + Seek> Mp4Reader<R> {
             file_type,
             mdat_offset,
             mdat_size,
+            timescale,
         })
+    }
+
+    pub fn timescale(&self) -> u32 {
+        self.timescale
     }
 
     /// File type metadata from the `ftyp` box, if present.
