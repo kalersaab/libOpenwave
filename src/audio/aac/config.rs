@@ -132,6 +132,17 @@ pub struct AdtsHeader {
     pub frame_length: u16,
 }
 
+impl From<&AdtsHeader> for AacConfig {
+    fn from(header: &AdtsHeader) -> Self {
+        AacConfig {
+            profile: header.profile,
+            sample_rate: header.sample_rate,
+            channels: header.channels,
+            frame_length: 1024,
+        }
+    }
+}
+
 impl AdtsHeader {
     pub fn parse(data: &[u8]) -> io::Result<Self> {
         if data.len() < 7 {

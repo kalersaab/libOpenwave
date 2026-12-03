@@ -13,5 +13,5 @@ pub mod tables;
 pub mod tns;
 pub mod window;
 
-pub use config::{AacConfig, AacProfile, AacSampleRate};
+pub use config::{AacConfig, AacProfile, AacSampleRate, AdtsHeader};
 pub use decoder::AacDecoder;

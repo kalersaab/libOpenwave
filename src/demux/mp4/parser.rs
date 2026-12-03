@@ -38,6 +38,12 @@ pub fn read_u64<R: Read>(reader: &mut R) -> Mp4Result<u64> {
     Ok(u64::from_be_bytes(buf))
 }
 
+pub fn read_i64<R: Read>(reader: &mut R) -> Mp4Result<i64> {
+    let mut buf = [0u8; 8];
+    reader.read_exact(&mut buf)?;
+    Ok(i64::from_be_bytes(buf))
+}
+
 pub fn read_box_type<R: Read>(reader: &mut R) -> Mp4Result<BoxType> {
     let mut buf = [0u8; 4];
     reader.read_exact(&mut buf)?;
@@ -213,6 +219,44 @@ pub fn parse_mdhd<R: Read + Seek>(reader: &mut R, size: u64) -> Mp4Result<(u32, 
     }
 
     Ok((timescale, duration))
+}
+
+pub fn parse_elst<R: Read + Seek>(reader: &mut R, size: u64) -> Mp4Result<Vec<EditListEntry>> {
+    ensure_box_size(size, 8, "elst box too small")?;
+
+    let version = read_u8(reader)?;
+    skip_bytes(reader, 3)?;
+    let entry_count = read_u32(reader)?;
+
+    let entry_size = match version {
+        0 => 12u64,
+        1 => 20u64,
+        _ => return Err(Mp4Error::UnsupportedFeature("Unsupported elst version")),
+    };
+
+    let needed = 8u64
+        .checked_add(entry_count as u64 * entry_size)
+        .ok_or(Mp4Error::InvalidFormat("elst size overflow"))?;
+    if needed > size {
+        return Err(Mp4Error::InvalidFormat("elst entries exceed box size"));
+    }
+
+    let mut entries = Vec::with_capacity(entry_count as usize);
+    for _ in 0..entry_count {
+        let (segment_duration, media_time) = match version {
+            0 => (read_u32(reader)? as u64, read_i32(reader)? as i64),
+            _ => (read_u64(reader)?, read_i64(reader)?),
+        };
+        let media_rate = read_i32(reader)?;
+
+        entries.push(EditListEntry {
+            segment_duration,
+            media_time,
+            media_rate,
+        });
+    }
+
+    Ok(entries)
 }
 
 pub fn parse_hdlr<R: Read + Seek>(reader: &mut R, size: u64) -> Mp4Result<TrackType> {
@@ -573,6 +617,47 @@ mod tests {
         assert_eq!(rate, 48000);
         assert_eq!(channels, 2);
         assert_eq!(config, vec![0x12, 0x10]);
+    }
+
+    #[test]
+    fn parses_version_0_edit_list() {
+        let mut data = vec![0u8; 4];
+        data.extend_from_slice(&1u32.to_be_bytes());
+        data.extend_from_slice(&44_100u32.to_be_bytes());
+        data.extend_from_slice(&1024i32.to_be_bytes());
+        data.extend_from_slice(&65_536u32.to_be_bytes());
+
+        let mut cursor = Cursor::new(data);
+        let entries = parse_elst(&mut cursor, 20).unwrap();
+
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].segment_duration, 44_100);
+        assert_eq!(entries[0].media_time, 1024);
+        assert_eq!(entries[0].media_rate, 65_536);
+    }
+
+    #[test]
+    fn parses_version_1_edit_list() {
+        let mut data = vec![1u8, 0, 0, 0];
+        data.extend_from_slice(&1u32.to_be_bytes());
+        data.extend_from_slice(&48_000u64.to_be_bytes());
+        data.extend_from_slice(&2112i64.to_be_bytes());
+        data.extend_from_slice(&65_536i32.to_be_bytes());
+
+        let mut cursor = Cursor::new(data);
+        let entries = parse_elst(&mut cursor, 28).unwrap();
+
+        assert_eq!(entries[0].segment_duration, 48_000);
+        assert_eq!(entries[0].media_time, 2112);
+    }
+
+    #[test]
+    fn rejects_edit_list_entries_beyond_box() {
+        let mut data = vec![0u8; 4];
+        data.extend_from_slice(&2u32.to_be_bytes());
+
+        let mut cursor = Cursor::new(data);
+        assert!(parse_elst(&mut cursor, 8).is_err());
     }
 
     fn make_box(box_type: &[u8; 4], payload: &[u8]) -> Vec<u8> {

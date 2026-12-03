@@ -8,7 +8,8 @@ pub use atom::{MdatBox, MoofBox, MoovBox, parse_ftyp};
 pub use reader::{Mp4PacketIter, Mp4Reader};
 pub use sample_table::SampleTiming;
 pub use types::{
-    CompositionOffset, FileType, Mp4Sample, Mp4Track, SampleTableBox, TrackType, TrexDefaults,
+    CompositionOffset, EditListEntry, FileType, Mp4Sample, Mp4Track, SampleTableBox, TrackType,
+    TrexDefaults,
 };
 
 use std::io;

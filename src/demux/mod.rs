@@ -1,9 +1,11 @@
+pub mod aac_stream;
 pub mod mkv;
 pub mod mp3;
 pub mod mp4;
 pub mod wav;
 pub mod wav_stream;
 
+pub use aac_stream::{AacStreamInfo, AacStreamReader};
 pub use mkv::{
     AvcConfig, MkvCodec, MkvInfo, MkvPacketIter, MkvReader, MkvSample, MkvSampleTiming, MkvTrack,
     MkvTrackType,
